@@ -497,6 +497,35 @@
   animation-delay: 0s;
 }
 
+.message-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.38rem 0.78rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: rgba(15, 23, 42, 0.06);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.message-retry-btn:hover {
+  background: rgba(15, 23, 42, 0.12);
+}
+
+html.dark .message-retry-btn {
+  color: #fafafa;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+html.dark .message-retry-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
 .thinking-bubble {
   animation: thinkingAnimation 1.8s infinite ease-in-out;
 }

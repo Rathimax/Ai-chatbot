@@ -151,10 +151,7 @@ const ChatWindow: React.FC<ChatWindowProps> = ({
           )
         }
 
-        {/* --- (Error and Loading indicators remain unchanged) --- */}
-        {error && (<div className="flex justify-center mb-4"><div className="bg-danger/20 border border-danger/50 rounded-xl p-4 max-w-md shadow-lg"><div className="flex items-start gap-3"><svg className="w-5 h-5 text-danger flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg><div className="flex-1"><p className="text-danger text-sm font-medium mb-2">{error}</p><button onClick={onRetry} className="text-xs text-accent hover:text-accent-hover font-medium flex items-center gap-1"><RetryIcon className="w-4 h-4" />Retry</button></div></div></div></div>)}
-
-        {/* We NO LONGER need the separate loading bubble logic here */}
+        {/* Errors are shown gracefully inline inside the affected message bubble */}
       </div>
     </div>
   );

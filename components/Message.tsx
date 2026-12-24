@@ -70,13 +70,14 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onRetry, isLoadi
             )}
 
             {message.error && (
-              <div className="mt-3 pt-3 border-t border-danger/30 flex items-center justify-end">
+              <div style={{ marginTop: '0.6rem', display: 'flex', alignItems: 'center' }}>
                 <button
+                  type="button"
                   onClick={onRetry}
-                  className="text-xs flex items-center gap-1.5 px-2 py-1 rounded text-accent transition-colors hover:bg-accent-light"
+                  className="message-retry-btn"
                 >
-                  <RetryIcon className="w-4 h-4" />
-                  Retry
+                  <RetryIcon style={{ width: '14px', height: '14px' }} />
+                  <span>Try again</span>
                 </button>
               </div>
             )}

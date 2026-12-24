@@ -46,19 +46,21 @@ export const streamChatResponse = async (
     });
 
     if (!response.ok) {
-      let message = `Request failed (HTTP ${response.status})`;
+      let message =
+        response.status === 429
+          ? 'ThinkAI is a bit busy right now. Please wait a few seconds and try again.'
+          : "I'm having trouble responding right now. Please try again in a moment.";
+
       try {
         const errJson = await response.json();
-        if (errJson?.error) message = errJson.error;
-      } catch {
-        // Fallback to HTTP status message
-      }
-
-      if (response.status === 429) {
-        const retryAfter = response.headers.get('Retry-After');
-        if (retryAfter) {
-          message += ` (Try again in ${retryAfter}s)`;
+        const candidate = typeof errJson?.error === 'string' ? errJson.error : '';
+        // Only trust short, safe, non-technical server messages (never org IDs, URLs, or model names)
+        const looksInternal = /(org_|https?:|api[\s_-]?key|tokens?|tier|billing|model|quota|exception|trace|groq|gemini|openai)/i.test(candidate);
+        if (candidate && candidate.length < 140 && !looksInternal) {
+          message = candidate;
         }
+      } catch {
+        // Keep safe friendly message
       }
 
       throw new Error(message);
@@ -112,6 +114,14 @@ export const streamChatResponse = async (
     }
   } catch (err: any) {
     if (signal?.aborted || err?.name === 'AbortError') return;
-    onError(err as Error);
+    const raw = typeof err?.message === 'string' ? err.message : '';
+    const looksInternal = !raw || /(org_|https?:|api[\s_-]?key|tokens?|tier|billing|model|quota|fetch|network|json|groq|gemini|openai)/i.test(raw);
+    onError(
+      new Error(
+        looksInternal
+          ? "I'm having trouble responding right now. Please try again in a moment."
+          : raw
+      )
+    );
   }
 };

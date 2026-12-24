@@ -220,7 +220,9 @@ const useChat = () => {
         // Ignore stale or intentionally aborted requests (including Safari's "Load failed")
         if (isStale() || err.name === 'AbortError') return;
 
-        setError(err.message || 'An unknown error occurred.');
+        const friendlyMsg =
+          err.message || "I'm having trouble responding right now. Please try again in a moment.";
+        setError(friendlyMsg);
         setIsLoading(false);
         abortControllerRef.current = null;
         activeBotMessageIdRef.current = null;
@@ -230,7 +232,7 @@ const useChat = () => {
               ? {
                   ...s,
                   messages: s.messages.map(m =>
-                    m.id === botMessageId ? { ...m, text: `Error: ${err.message}`, error: true } : m
+                    m.id === botMessageId ? { ...m, text: friendlyMsg, error: true } : m
                   ),
                 }
               : s

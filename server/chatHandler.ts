@@ -51,12 +51,20 @@ const MAX_ATTACHMENTS_PER_MSG = 3;
 const MAX_ATTACHMENT_DATA_CHARS = 2 * 1024 * 1024; // ~1.5 MB binary
 const ALLOWED_ATTACHMENT_TYPES = /^(image\/(png|jpeg|jpg|webp|gif)|text\/plain|application\/pdf)$/i;
 
-const GEMINI_DEFAULT_MODEL = 'gemini-flash-latest';
-const GEMINI_FALLBACK_MODEL = 'gemini-2.5-flash';
-const GROQ_FALLBACK_MODEL = 'openai/gpt-oss-120b';
+const GROQ_PREFERRED_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
 
-let cachedGroqModel: { model: string; fetchedAt: number } | null = null;
+let cachedGroqModels: { models: string[]; fetchedAt: number } | null = null;
 const GROQ_MODEL_CACHE_MS = 60 * 60 * 1000; // 1 hour
+
+const friendlyErrorForStatus = (status: number): string => {
+  if (status === 429) {
+    return 'ThinkAI is a bit busy right now. Please wait a few seconds and try again.';
+  }
+  if (status === 400 || status === 413) {
+    return "I couldn't process that message. Please try shortening it and send again.";
+  }
+  return "I'm having trouble responding right now. Please try again in a moment.";
+};
 
 // In-memory rate-limit buckets (used for local dev or when Upstash isn't configured)
 const memoryBuckets = new Map<string, { count: number; resetAt: number }>();
@@ -241,9 +249,13 @@ const buildSystemPrompt = (settings: IncomingSettings): string => {
   return prompt.trim();
 };
 
-const resolveLatestGroqModel = async (apiKey: string, signal?: AbortSignal): Promise<string> => {
-  if (cachedGroqModel && Date.now() - cachedGroqModel.fetchedAt < GROQ_MODEL_CACHE_MS) {
-    return cachedGroqModel.model;
+const GEMINI_DEFAULT_MODEL = 'gemini-flash-latest';
+const GEMINI_FALLBACK_MODEL = 'gemini-2.5-flash';
+const GROQ_FALLBACK_MODEL = 'openai/gpt-oss-120b';
+
+const resolveGroqModelCandidates = async (apiKey: string, signal?: AbortSignal): Promise<string[]> => {
+  if (cachedGroqModels && Date.now() - cachedGroqModels.fetchedAt < GROQ_MODEL_CACHE_MS) {
+    return cachedGroqModels.models;
   }
 
   const nonChatPattern = /(whisper|orpheus|guard|safeguard|embed|tts|rerank|playai|distil)/i;
@@ -255,21 +267,29 @@ const resolveLatestGroqModel = async (apiKey: string, signal?: AbortSignal): Pro
     });
     if (res.ok) {
       const json = await res.json();
-      const candidates = (json.data || [])
+      const discovered: string[] = (json.data || [])
         .filter((m: any) => m && m.id && m.active !== false && !nonChatPattern.test(m.id))
-        .sort((a: any, b: any) => (b.created || 0) - (a.created || 0));
+        .sort((a: any, b: any) => (b.created || 0) - (a.created || 0))
+        .map((m: any) => m.id);
 
-      if (candidates.length > 0) {
-        cachedGroqModel = { model: candidates[0].id, fetchedAt: Date.now() };
-        return cachedGroqModel.model;
+      // Prefer higher-quota flagship models first, then newest remaining chat models
+      const ordered = [
+        ...GROQ_PREFERRED_MODELS.filter((id) => discovered.includes(id)),
+        ...discovered.filter((id) => !GROQ_PREFERRED_MODELS.includes(id)),
+      ].slice(0, 4);
+
+      if (ordered.length > 0) {
+        cachedGroqModels = { models: ordered, fetchedAt: Date.now() };
+        return ordered;
       }
     }
   } catch (err: any) {
     if (err?.name === 'AbortError') throw err;
   }
 
-  cachedGroqModel = { model: GROQ_FALLBACK_MODEL, fetchedAt: Date.now() };
-  return GROQ_FALLBACK_MODEL;
+  const fallbackList = [GROQ_FALLBACK_MODEL, 'openai/gpt-oss-20b'];
+  cachedGroqModels = { models: fallbackList, fetchedAt: Date.now() };
+  return fallbackList;
 };
 
 const encodeSseChunk = (encoder: TextEncoder, text: string): Uint8Array =>
@@ -288,8 +308,8 @@ const streamFromGroq = async (
   apiKey: string,
   signal: AbortSignal,
   rateHeaders: Record<string, string>
-): Promise<Response> => {
-  const model = await resolveLatestGroqModel(apiKey, signal);
+): Promise<Response | null> => {
+  const candidates = await resolveGroqModelCandidates(apiKey, signal);
   const systemPrompt = buildSystemPrompt(settings);
 
   const apiMessages: Array<{ role: string; content: string }> = [];
@@ -303,34 +323,47 @@ const streamFromGroq = async (
     });
   }
 
-  const upstream = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      messages: apiMessages,
-      temperature,
-      stream: true,
-    }),
-    signal,
-  });
+  let upstream: Response | null = null;
+  let lastStatus = 502;
 
-  if (!upstream.ok || !upstream.body) {
-    const errText = await upstream.text().catch(() => '');
-    let errMsg = `Groq API error (HTTP ${upstream.status})`;
-    try {
-      const errJson = JSON.parse(errText);
-      errMsg = errJson.error?.message || errMsg;
-    } catch {
-      if (errText) errMsg = errText;
+  for (const model of candidates) {
+    if (signal.aborted) break;
+    const attempt = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        messages: apiMessages,
+        temperature,
+        stream: true,
+      }),
+      signal,
+    });
+
+    if (attempt.ok && attempt.body) {
+      upstream = attempt;
+      break;
     }
-    if (upstream.status === 404 || upstream.status === 400) {
-      cachedGroqModel = null;
+
+    lastStatus = attempt.status || 502;
+    const errText = await attempt.text().catch(() => '');
+    console.error(`[ThinkAI][Groq] model=${model} status=${lastStatus}:`, errText.slice(0, 300));
+
+    if (lastStatus === 404 || lastStatus === 400) {
+      cachedGroqModels = null;
     }
-    return jsonResponse({ error: errMsg }, upstream.status || 502, rateHeaders);
+    // Retry next Groq model on rate-limit, deprecated model, or temporary server issues
+    if (![400, 404, 429, 500, 502, 503, 504].includes(lastStatus)) {
+      break;
+    }
+  }
+
+  if (!upstream || !upstream.body) {
+    // Signal caller that Groq failed so it can seamlessly fail over to Gemini
+    return null;
   }
 
   const encoder = new TextEncoder();
@@ -373,7 +406,8 @@ const streamFromGroq = async (
         controller.enqueue(encodeSseDone(encoder));
       } catch (err: any) {
         if (!signal.aborted && err?.name !== 'AbortError') {
-          controller.enqueue(encodeSseError(encoder, err?.message || 'Upstream stream interrupted'));
+          console.error('[ThinkAI][Groq stream]', err);
+          controller.enqueue(encodeSseError(encoder, 'I lost connection mid-reply. Please try again.'));
         }
       } finally {
         reader.cancel().catch(() => {});
@@ -458,38 +492,36 @@ const streamFromGemini = async (
   apiKey: string,
   signal: AbortSignal,
   rateHeaders: Record<string, string>
-): Promise<Response> => {
-  let upstream = await callGeminiUpstream(
-    messages,
-    settings,
-    temperature,
-    apiKey,
-    GEMINI_DEFAULT_MODEL,
-    signal
-  );
+): Promise<Response | null> => {
+  const modelsToTry = [GEMINI_DEFAULT_MODEL, GEMINI_FALLBACK_MODEL];
+  let upstream: Response | null = null;
 
-  // Automatic fallback if latest alias is temporarily overloaded or unavailable
-  if (!upstream.ok && [400, 404, 429, 503].includes(upstream.status)) {
-    upstream = await callGeminiUpstream(
+  for (const model of modelsToTry) {
+    if (signal.aborted) break;
+    const attempt = await callGeminiUpstream(
       messages,
       settings,
       temperature,
       apiKey,
-      GEMINI_FALLBACK_MODEL,
+      model,
       signal
     );
+
+    if (attempt.ok && attempt.body) {
+      upstream = attempt;
+      break;
+    }
+
+    const errText = await attempt.text().catch(() => '');
+    console.error(`[ThinkAI][Gemini] model=${model} status=${attempt.status}:`, errText.slice(0, 300));
+
+    if (![400, 404, 429, 500, 502, 503, 504].includes(attempt.status)) {
+      break;
+    }
   }
 
-  if (!upstream.ok || !upstream.body) {
-    const errText = await upstream.text().catch(() => '');
-    let errMsg = `Gemini API error (HTTP ${upstream.status})`;
-    try {
-      const errJson = JSON.parse(errText);
-      errMsg = errJson.error?.message || errMsg;
-    } catch {
-      if (errText) errMsg = errText;
-    }
-    return jsonResponse({ error: errMsg }, upstream.status || 502, rateHeaders);
+  if (!upstream || !upstream.body) {
+    return null;
   }
 
   const encoder = new TextEncoder();
@@ -576,7 +608,8 @@ const streamFromGemini = async (
         controller.enqueue(encodeSseDone(encoder));
       } catch (err: any) {
         if (!signal.aborted && err?.name !== 'AbortError') {
-          controller.enqueue(encodeSseError(encoder, err?.message || 'Upstream stream interrupted'));
+          console.error('[ThinkAI][Groq stream]', err);
+          controller.enqueue(encodeSseError(encoder, 'I lost connection mid-reply. Please try again.'));
         }
       } finally {
         reader.cancel().catch(() => {});
@@ -680,52 +713,38 @@ export const handleChatRequest = async (req: Request, env: ServerEnv): Promise<R
   const requestedProvider = settings.provider === 'Groq' ? 'Groq' : 'Gemini';
 
   try {
-    if (requestedProvider === 'Groq' && env.GROQ_API_KEY) {
-      return await streamFromGroq(
-        cleanMessages,
-        settings,
-        temperature,
-        env.GROQ_API_KEY,
-        req.signal,
-        rateHeaders
-      );
-    }
+    // Try preferred provider first, then seamlessly fail over to the other provider
+    const providerOrder: Array<'Groq' | 'Gemini'> =
+      requestedProvider === 'Groq' ? ['Groq', 'Gemini'] : ['Gemini', 'Groq'];
 
-    if (requestedProvider === 'Gemini' && env.GEMINI_API_KEY) {
-      return await streamFromGemini(
-        cleanMessages,
-        settings,
-        temperature,
-        env.GEMINI_API_KEY,
-        req.signal,
-        rateHeaders
-      );
-    }
+    for (const provider of providerOrder) {
+      if (provider === 'Groq' && env.GROQ_API_KEY) {
+        const res = await streamFromGroq(
+          cleanMessages,
+          settings,
+          temperature,
+          env.GROQ_API_KEY,
+          req.signal,
+          rateHeaders
+        );
+        if (res) return res;
+      }
 
-    // Fallback to whichever key is configured on the server
-    if (env.GROQ_API_KEY) {
-      return await streamFromGroq(
-        cleanMessages,
-        settings,
-        temperature,
-        env.GROQ_API_KEY,
-        req.signal,
-        rateHeaders
-      );
-    }
-    if (env.GEMINI_API_KEY) {
-      return await streamFromGemini(
-        cleanMessages,
-        settings,
-        temperature,
-        env.GEMINI_API_KEY,
-        req.signal,
-        rateHeaders
-      );
+      if (provider === 'Gemini' && env.GEMINI_API_KEY) {
+        const res = await streamFromGemini(
+          cleanMessages,
+          settings,
+          temperature,
+          env.GEMINI_API_KEY,
+          req.signal,
+          rateHeaders
+        );
+        if (res) return res;
+      }
     }
 
     return jsonResponse(
-      { error: 'No AI API key configured on the server.' },
+      { error: friendlyErrorForStatus(429) },
       503,
       rateHeaders
     );
@@ -733,8 +752,9 @@ export const handleChatRequest = async (req: Request, env: ServerEnv): Promise<R
     if (req.signal.aborted || err?.name === 'AbortError') {
       return new Response(null, { status: 499, headers: corsHeaders });
     }
+    console.error('[ThinkAI][Server]', err);
     return jsonResponse(
-      { error: err?.message || 'Unexpected server error.' },
+      { error: friendlyErrorForStatus(500) },
       500,
       rateHeaders
     );
