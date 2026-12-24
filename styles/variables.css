@@ -40,16 +40,14 @@ a:focus {
   /* Neutral light tint - JS sets accent-based from localStorage */
 
   /* Typewriter Cursor */
-  /* These will be overridden by the initialization script from localStorage */
-  /* changed default to blue to verify if green is persisting from here */
-  --accent: #3b82f6;
-  --accent-hover: #2563eb;
-  --accent-gradient: linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%);
+  /* Default accent variables (Relay) - overridden by JS from localStorage */
+  --accent: #3a1c71;
+  --accent-hover: #3a1c71;
+  --accent-gradient: linear-gradient(135deg, #3a1c71 0%, #d76d77 50%, #ffaf7b 100%);
 
   /* Dynamic accent variables - set by JavaScript from localStorage */
-  /* Defaulting to Blue-ish tint instead of green */
-  --accent-light: rgba(59, 130, 246, 0.15);
-  --accent-glow: rgba(59, 130, 246, 0.5);
+  --accent-light: rgba(58, 28, 113, 0.15);
+  --accent-glow: rgba(58, 28, 113, 0.5);
 
   --text-primary: #111827;
   /* Gray 900 */

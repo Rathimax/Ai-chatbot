@@ -25,12 +25,14 @@ const App: React.FC = () => {
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'light');
 
   // --- Global accent color (not per-session) ---
-  const [accentColor, setAccentColor] = useState(localStorage.getItem('accentColor') || '#4ade80');
-  const [accentGradient, setAccentGradient] = useState(localStorage.getItem('accentGradient') || 'linear-gradient(135deg, #a3e635 0%, #4ade80 100%)');
+  const [accentColor, setAccentColor] = useState(localStorage.getItem('accentColor') || '#3a1c71');
+  const [accentGradient, setAccentGradient] = useState(
+    localStorage.getItem('accentGradient') || 'linear-gradient(135deg, #3a1c71 0%, #d76d77 50%, #ffaf7b 100%)'
+  );
 
-  // --- Prompt suggestions visibility ---
+  // --- Prompt suggestions visibility (off by default for centered new-chat UI) ---
   const [showPromptSuggestions, setShowPromptSuggestions] = useState<boolean>(
-    () => localStorage.getItem('showPromptSuggestions') !== 'false'
+    () => localStorage.getItem('showPromptSuggestions') === 'true'
   );
 
   useEffect(() => {

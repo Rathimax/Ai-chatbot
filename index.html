@@ -35,9 +35,9 @@
     (function () {
       const root = document.documentElement;
       const savedTheme = localStorage.getItem('theme') || 'light';
-      // Default to Blue if missing, to avoid Green persistence
-      const accentColor = localStorage.getItem('accentColor') || '#3b82f6';
-      const accentGradient = localStorage.getItem('accentGradient') || 'linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%)';
+      // Default to Relay accent theme
+      const accentColor = localStorage.getItem('accentColor') || '#3a1c71';
+      const accentGradient = localStorage.getItem('accentGradient') || 'linear-gradient(135deg, #3a1c71 0%, #d76d77 50%, #ffaf7b 100%)';
 
       const themeColorMeta = document.querySelector('meta[name="theme-color"]');
 
