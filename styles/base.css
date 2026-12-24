@@ -104,13 +104,11 @@ button {
 }
 
 button:hover:not(:disabled) {
-  transform: translateY(-2px);
-  filter: brightness(1.05);
+  filter: brightness(0.95);
 }
 
 button:active:not(:disabled) {
-  transform: translateY(-1px);
-  filter: brightness(1);
+  filter: brightness(0.9);
 }
 
 button:disabled {

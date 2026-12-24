@@ -1,111 +1,353 @@
-import React, { useState, Fragment } from 'react';
-import CollapseIcon from './CollapseIcon';
+import React, { useState, useRef, useEffect, Fragment } from 'react';
 
-interface ChatSession {
+interface ChatSessionItem {
   id: string;
   title: string;
+  pinned?: boolean;
 }
 
 interface HistoryPanelProps {
-  sessions: ChatSession[];
+  sessions: ChatSessionItem[];
   activeSessionId: string | null;
   isOpen: boolean;
   onNewChat: () => void;
   onSwitchChat: (sessionId: string) => void;
   onDeleteChat: (sessionId: string) => void;
+  onTogglePinChat: (sessionId: string) => void;
+  onRenameChat: (sessionId: string, newTitle: string) => void;
   onToggle: () => void;
   onOpenSettings: () => void;
 }
 
-// Plus icon for New Chat
+const LONG_PRESS_MS = 450;
+const MOVE_CANCEL_PX = 8;
+
 const PlusIcon: React.FC = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5">
-    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+    <path d="M12 5v14M5 12h14" />
   </svg>
 );
 
-// Icon to close the sidebar
 const SidebarCloseIcon: React.FC = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5">
-    <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M15 18l-6-6 6-6" />
   </svg>
 );
 
-// Trash icon for deleting
+const PinIcon: React.FC<{ filled?: boolean; size?: number }> = ({ filled, size = 15 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill={filled ? 'currentColor' : 'none'}
+    stroke="currentColor"
+    strokeWidth="1.9"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M12 17v5" />
+    <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+  </svg>
+);
+
+const RenameIcon: React.FC = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 20h9" />
+    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+  </svg>
+);
+
 const TrashIcon: React.FC = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4">
-    <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.134-2.09-2.134H8.09c-1.18 0-2.09.954-2.09 2.134v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3 6h18" />
+    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+    <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
   </svg>
 );
 
 const SettingsIcon: React.FC = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5">
-    <path strokeLinecap="round" strokeLinejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z" />
-    <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
   </svg>
 );
 
-const HistoryPanel: React.FC<HistoryPanelProps> = ({ sessions, activeSessionId, isOpen, onNewChat, onSwitchChat, onDeleteChat, onToggle, onOpenSettings }) => {
-  const [deleteVisibleFor, setDeleteVisibleFor] = useState<string | null>(null);
+const HistoryPanel: React.FC<HistoryPanelProps> = ({
+  sessions,
+  activeSessionId,
+  isOpen,
+  onNewChat,
+  onSwitchChat,
+  onDeleteChat,
+  onTogglePinChat,
+  onRenameChat,
+  onToggle,
+  onOpenSettings,
+}) => {
+  const [menuSessionId, setMenuSessionId] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+
+  const pressTimerRef = useRef<number | null>(null);
+  const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressTriggeredRef = useRef(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+
+  const pinnedSessions = sessions.filter((s) => s.pinned);
+  const recentSessions = sessions.filter((s) => !s.pinned);
+
+  const clearPressTimer = () => {
+    if (pressTimerRef.current !== null) {
+      window.clearTimeout(pressTimerRef.current);
+      pressTimerRef.current = null;
+    }
+    pressOriginRef.current = null;
+  };
+
+  useEffect(() => {
+    return () => clearPressTimer();
+  }, []);
+
+  useEffect(() => {
+    if (renamingId && renameInputRef.current) {
+      renameInputRef.current.focus();
+      renameInputRef.current.select();
+    }
+  }, [renamingId]);
+
+  useEffect(() => {
+    if (!menuSessionId) return;
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuSessionId(null);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuSessionId(null);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [menuSessionId]);
+
+  const startLongPress = (sessionId: string, clientX: number, clientY: number) => {
+    if (renamingId === sessionId) return;
+    clearPressTimer();
+    longPressTriggeredRef.current = false;
+    pressOriginRef.current = { x: clientX, y: clientY };
+    pressTimerRef.current = window.setTimeout(() => {
+      longPressTriggeredRef.current = true;
+      setMenuSessionId(sessionId);
+      pressTimerRef.current = null;
+      if (navigator.vibrate) {
+        try {
+          navigator.vibrate(18);
+        } catch {
+          // Ignore vibrate errors on unsupported devices
+        }
+      }
+    }, LONG_PRESS_MS);
+  };
+
+  const handleMoveCancel = (clientX: number, clientY: number) => {
+    const origin = pressOriginRef.current;
+    if (!origin) return;
+    if (
+      Math.abs(clientX - origin.x) > MOVE_CANCEL_PX ||
+      Math.abs(clientY - origin.y) > MOVE_CANCEL_PX
+    ) {
+      clearPressTimer();
+    }
+  };
+
+  const commitRename = (sessionId: string) => {
+    if (renameValue.trim()) {
+      onRenameChat(sessionId, renameValue.trim());
+    }
+    setRenamingId(null);
+    setRenameValue('');
+  };
+
+  const startRename = (session: ChatSessionItem) => {
+    setMenuSessionId(null);
+    setRenamingId(session.id);
+    setRenameValue(session.title || 'New Chat');
+  };
+
+  const renderSessionRow = (session: ChatSessionItem) => {
+    const isActive = session.id === activeSessionId;
+    const isMenuOpen = menuSessionId === session.id;
+    const isRenaming = renamingId === session.id;
+
+    return (
+      <div
+        key={session.id}
+        className={`history-item-wrapper ${isActive ? 'active' : ''} ${isMenuOpen ? 'menu-open' : ''}`}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          clearPressTimer();
+          setMenuSessionId(session.id);
+        }}
+        onTouchStart={(e) => {
+          const touch = e.touches[0];
+          if (touch) startLongPress(session.id, touch.clientX, touch.clientY);
+        }}
+        onTouchMove={(e) => {
+          const touch = e.touches[0];
+          if (touch) handleMoveCancel(touch.clientX, touch.clientY);
+        }}
+        onTouchEnd={clearPressTimer}
+        onTouchCancel={clearPressTimer}
+        onMouseDown={(e) => {
+          if (e.button !== 0) return;
+          startLongPress(session.id, e.clientX, e.clientY);
+        }}
+        onMouseMove={(e) => handleMoveCancel(e.clientX, e.clientY)}
+        onMouseUp={clearPressTimer}
+        onMouseLeave={clearPressTimer}
+      >
+        {isRenaming ? (
+          <input
+            ref={renameInputRef}
+            type="text"
+            value={renameValue}
+            onChange={(e) => setRenameValue(e.target.value)}
+            onBlur={() => commitRename(session.id)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitRename(session.id);
+              } else if (e.key === 'Escape') {
+                setRenamingId(null);
+                setRenameValue('');
+              }
+            }}
+            className="history-rename-input"
+            aria-label="Rename chat"
+          />
+        ) : (
+          <button
+            type="button"
+            className="history-item-button"
+            onClick={() => {
+              if (longPressTriggeredRef.current) {
+                longPressTriggeredRef.current = false;
+                return;
+              }
+              if (menuSessionId) {
+                setMenuSessionId(null);
+                return;
+              }
+              onSwitchChat(session.id);
+            }}
+          >
+            {session.pinned && (
+              <span className="history-pin-indicator" aria-label="Pinned">
+                <PinIcon filled size={12} />
+              </span>
+            )}
+            <span className="history-item-title">{session.title || 'New Chat'}</span>
+          </button>
+        )}
+
+        {isMenuOpen && (
+          <div
+            ref={menuRef}
+            className="history-action-menu"
+            role="menu"
+            aria-label="Chat actions"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className="history-action-item"
+              onClick={() => {
+                onTogglePinChat(session.id);
+                setMenuSessionId(null);
+              }}
+            >
+              <PinIcon filled={session.pinned} />
+              <span>{session.pinned ? 'Unpin' : 'Pin'}</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              className="history-action-item"
+              onClick={() => startRename(session)}
+            >
+              <RenameIcon />
+              <span>Rename</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              className="history-action-item danger"
+              onClick={() => {
+                setMenuSessionId(null);
+                onDeleteChat(session.id);
+              }}
+            >
+              <TrashIcon />
+              <span>Delete</span>
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <Fragment>
       <aside className={`history-panel ${!isOpen ? 'closed' : ''}`}>
         <div className="history-header">
-          {/* New Chat Button */}
-          <button className="new-chat-button" onClick={onNewChat}>
+          <button type="button" className="new-chat-button" onClick={onNewChat}>
             <PlusIcon />
             <span>New Chat</span>
           </button>
 
-          {/* Close Sidebar Button */}
-          <button className="close-history-button" onClick={onToggle} aria-label="Close sidebar">
+          <button
+            type="button"
+            className="close-history-button"
+            onClick={onToggle}
+            aria-label="Close sidebar"
+          >
             <SidebarCloseIcon />
           </button>
         </div>
 
-        <nav className="history-list flex-1 overflow-y-auto">
-          {sessions.map((session) => (
-            <div
-              key={session.id}
-              className={`history-item-wrapper ${session.id === activeSessionId ? 'active' : ''}`}
-              onDoubleClick={() => setDeleteVisibleFor(session.id)}
-              onClick={() => {
-                if (deleteVisibleFor && deleteVisibleFor !== session.id) {
-                  setDeleteVisibleFor(null);
-                }
-              }}
-            >
-              <button className="history-item-button" onClick={() => onSwitchChat(session.id)}>
-                {session.title || "New Chat"}
-              </button>
-              {deleteVisibleFor === session.id && (
-                <button className="history-delete-button" onClick={() => onDeleteChat(session.id)}>
-                  <TrashIcon />
-                </button>
-              )}
-            </div>
-          ))}
+        <nav className="history-list" aria-label="Chat history">
+          {pinnedSessions.length > 0 && (
+            <>
+              <div className="history-group-label">Pinned</div>
+              {pinnedSessions.map(renderSessionRow)}
+              {recentSessions.length > 0 && <div className="history-group-label">Recent</div>}
+            </>
+          )}
+          {recentSessions.map(renderSessionRow)}
         </nav>
 
-        {/* Settings Button (No Separator) */}
-        <button
-          className="flex items-center gap-3 pl-8 pr-5 py-4 text-white hover:opacity-100 transition-all font-semibold mt-auto rounded-xl mx-2"
-          style={{
-            width: 'calc(100% - 16px)',
-            background: 'var(--accent-gradient)',
-            opacity: 0.75,
-            marginBottom: '0px',
-            paddingLeft: '2rem'
-          }}
-          onClick={() => {
-            onToggle(); // Close history
-            onOpenSettings(); // Open settings
-          }}
-        >
-          <SettingsIcon />
-          <span style={{ fontSize: '1.125rem' }}>Settings</span>
-        </button>
+        <div className="history-footer">
+          <button
+            type="button"
+            className="history-settings-button"
+            onClick={() => {
+              onToggle();
+              onOpenSettings();
+            }}
+          >
+            <SettingsIcon />
+            <span>Settings</span>
+          </button>
+        </div>
       </aside>
 
       {isOpen && <div onClick={onToggle} className="history-overlay" />}

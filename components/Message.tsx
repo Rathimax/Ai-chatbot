@@ -27,9 +27,9 @@ const RetryIcon: React.FC<React.SVGProps<SVGSVGElement>> = (props) => (
 const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onRetry, isLoading }) => {
   const isUser = message.sender === Sender.User;
 
-  const shouldShowTyping = isLoading && !isUser && !message.text && !message.error;
-  
-  if (!isUser && !message.text && !isLoading) {
+  const shouldShowTyping = isLoading && !isUser && !message.text && !message.error && !message.stopped;
+
+  if (!isUser && !message.text && !message.stopped && !message.error && !isLoading) {
     return null;
   }
 
@@ -43,18 +43,32 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onRetry, isLoadi
           <TypingIndicator />
         ) : (
           <>
-            <div className="message-text">
-              {/* --- FIX: Use ReactMarkdown with GFM plugin for Tables --- */}
-              <ReactMarkdown 
-                remarkPlugins={[remarkGfm]}
-                components={{
-                  // Ensure links open in new tab
-                  a: ({node, ...props}) => <a target="_blank" rel="noopener noreferrer" {...props} />
+            {message.text ? (
+              <div className="message-text">
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
+                  components={{
+                    a: ({ node, ...props }) => <a target="_blank" rel="noopener noreferrer" {...props} />,
+                  }}
+                >
+                  {message.text}
+                </ReactMarkdown>
+              </div>
+            ) : null}
+
+            {message.stopped && (
+              <div
+                style={{
+                  fontSize: '0.78rem',
+                  fontStyle: 'italic',
+                  color: 'var(--text-muted)',
+                  marginTop: message.text ? '0.4rem' : 0,
                 }}
               >
-                {message.text}
-              </ReactMarkdown>
-            </div>
+                {message.text ? 'Response stopped.' : 'Stopped generating.'}
+              </div>
+            )}
+
             {message.error && (
               <div className="mt-3 pt-3 border-t border-danger/30 flex items-center justify-end">
                 <button

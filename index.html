@@ -34,9 +34,32 @@
   <script>
     (function () {
       const root = document.documentElement;
+      const savedTheme = localStorage.getItem('theme') || 'light';
       // Default to Blue if missing, to avoid Green persistence
       const accentColor = localStorage.getItem('accentColor') || '#3b82f6';
       const accentGradient = localStorage.getItem('accentGradient') || 'linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%)';
+
+      const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+
+      if (accentColor === 'none') {
+        const isDark = savedTheme === 'dark';
+        root.style.setProperty('--accent', isDark ? '#52525b' : '#18181b');
+        root.style.setProperty('--accent-hover', isDark ? '#71717a' : '#3f3f46');
+        root.style.setProperty(
+          '--accent-gradient',
+          isDark
+            ? 'linear-gradient(135deg, #e4e4e7 0%, #71717a 100%)'
+            : 'linear-gradient(135deg, #27272a 0%, #52525b 100%)'
+        );
+        root.style.setProperty('--accent-light', isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(24, 24, 27, 0.12)');
+        root.style.setProperty('--accent-glow', isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(24, 24, 27, 0.18)');
+        root.style.setProperty('--border-light', isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(24, 24, 27, 0.15)');
+        root.style.setProperty('--accent-bg-gradient', 'none');
+        if (themeColorMeta) {
+          themeColorMeta.setAttribute('content', isDark ? '#09090b' : '#ffffff');
+        }
+        return;
+      }
 
       root.style.setProperty('--accent', accentColor);
       root.style.setProperty('--accent-gradient', accentGradient);
@@ -73,7 +96,6 @@
       root.style.setProperty('--accent-bg-gradient', bgParts.join(', '));
 
       // Update theme-color meta tag dynamically for Android status bar
-      const themeColorMeta = document.querySelector('meta[name="theme-color"]');
       if (themeColorMeta) {
         themeColorMeta.setAttribute('content', accentColor);
       }

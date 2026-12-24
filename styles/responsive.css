@@ -46,9 +46,11 @@
   .history-panel {
     position: fixed;
     top: 0;
-    height: 100%;
+    height: 100dvh;
     width: 85%;
     max-width: 300px;
+    padding-top: 76px;
+    padding-bottom: 0;
     box-shadow: 0 0 40px rgba(0, 0, 0, 0.2);
     background-color: var(--secondary);
   }
@@ -66,7 +68,20 @@
   }
 
   .chat-input-area {
-    padding: 0.75rem 1rem 2rem 1rem;
+    padding: 0.5rem 0.85rem 1.25rem;
+  }
+
+  .composer-card {
+    padding: 0.8rem 0.8rem 0.65rem 1rem;
+    border-radius: 1.4rem;
+  }
+
+  .chat-input-disclaimer {
+    font-size: 0.7rem;
+  }
+
+  .main-content.centered-new-chat {
+    padding-bottom: 4vh;
   }
 
   .message-container {
@@ -88,14 +103,20 @@
   .settings-panel {
     top: 0;
     left: 0;
-    right: 0;
-    width: 85%;
-    max-width: 320px;
-    height: 100%;
-    border-right: 1px solid var(--border);
-    box-shadow: 4px 0 20px rgba(0, 0, 0, 0.1);
-    background-color: var(--secondary);
+    width: 88vw;
+    max-width: 340px;
+    height: 100dvh;
+    padding-top: 12px;
+    z-index: 120;
+    background: rgba(255, 255, 255, 0.92);
+    border-right: 1px solid rgba(15, 23, 42, 0.1);
+    box-shadow: 12px 0 40px rgba(15, 23, 42, 0.18);
     transform: translateX(0);
+  }
+
+  html.dark .settings-panel {
+    background: rgba(13, 13, 18, 0.94);
+    border-right-color: rgba(255, 255, 255, 0.1);
   }
 
   .settings-panel.closed {
@@ -103,6 +124,8 @@
   }
 
   .settings-overlay {
-    backdrop-filter: blur(4px);
+    z-index: 110;
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
   }
 }

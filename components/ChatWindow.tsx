@@ -10,6 +10,7 @@ interface ChatWindowProps {
   error: string | null;
   onRetry: () => void;
   onPromptClick: (promptText: string) => void;
+  showPromptSuggestions?: boolean;
 }
 const TypingIndicator: React.FC = () => (<div className="typing-indicator"><div className="dot"></div><div className="dot"></div><div className="dot"></div></div>);
 const RetryIcon: React.FC<React.SVGProps<SVGSVGElement>> = (props) => (<svg {...props} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0011.664 0M6.828 6.828A8.25 8.25 0 0118.49 18.49m-4.992-4.992v4.992m0 0h-4.992m4.992 0l-3.182-3.182a8.25 8.25 0 00-11.664 0" /></svg>);
@@ -45,7 +46,14 @@ const Typewriter: React.FC<{ text: string; speed?: number; delay?: number; class
 };
 // ----------------------------
 
-const ChatWindow: React.FC<ChatWindowProps> = ({ messages, isLoading, error, onRetry, onPromptClick }) => {
+const ChatWindow: React.FC<ChatWindowProps> = ({
+  messages,
+  isLoading,
+  error,
+  onRetry,
+  onPromptClick,
+  showPromptSuggestions = true,
+}) => {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const examplePrompts = ["Get perspectives on tricky problems", "Brainstorm creative ideas", "Rewrite message for maximum impact", "Summarize key points"];
@@ -102,33 +110,42 @@ const ChatWindow: React.FC<ChatWindowProps> = ({ messages, isLoading, error, onR
               <h3 className="welcome-subheading">
                 <Typewriter text={subtitle} speed={30} delay={1000} />
               </h3>
-              <p className="prompt-info">Below are the example of prompt, you can write your own to start chatting with ThinkAI</p>
-              <div className="prompt-grid">
-                {visiblePrompts.map((prompt) => (
-                  <button key={prompt} className="prompt-button" onClick={() => onPromptClick(prompt)}>
-                    {prompt}
-                  </button>
-                ))}
-              </div>
+              {showPromptSuggestions && (
+                <>
+                  <p className="prompt-info">Below are the example of prompt, you can write your own to start chatting with ThinkAI</p>
+                  <div className="prompt-grid">
+                    {visiblePrompts.map((prompt) => (
+                      <button key={prompt} className="prompt-button" onClick={() => onPromptClick(prompt)}>
+                        {prompt}
+                      </button>
+                    ))}
+                  </div>
 
-              <button
-                className="refresh-prompts-btn"
-                onClick={handleRefreshPrompts}
-              >
-                <img
-                  src="/refresh.png"
-                  alt="Refresh"
-                  className="w-5 h-5 object-contain"
-                />
-                Refresh prompts
-              </button>
+                  <button
+                    className="refresh-prompts-btn"
+                    onClick={handleRefreshPrompts}
+                  >
+                    <img
+                      src="/refresh.png"
+                      alt="Refresh"
+                      className="w-5 h-5 object-contain"
+                    />
+                    Refresh prompts
+                  </button>
+                </>
+              )}
 
             </div>
           ) : (
             // Otherwise, show the list of messages
             <div>
-              {messages.map((msg) => (
-                <MessageBubble key={msg.id} message={msg} onRetry={onRetry} isLoading={isLoading} />
+              {messages.map((msg, index) => (
+                <MessageBubble
+                  key={msg.id}
+                  message={msg}
+                  onRetry={onRetry}
+                  isLoading={isLoading && index === messages.length - 1}
+                />
               ))}
             </div>
           )
